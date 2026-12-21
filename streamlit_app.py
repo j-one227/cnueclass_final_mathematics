@@ -1453,11 +1453,25 @@ def page_done():
         unsafe_allow_html=True,
     )
     st.markdown("### 🪞 되돌아보기")
-    s.reflection = st.text_area(
-        "삐뚤이를 가르치면서 새롭게 알게 된 점이나, 나도 비슷하게 실수한 적이 있었는지 써 보세요.",
-        key="reflection_box")
-    st.download_button("📥 지도 보고서 내려받기", data=build_report().encode("utf-8"),
-                       file_name=f"삐뚤이_지도보고서_{s.name}.txt", mime="text/plain")
+    with st.form("reflection_form"):
+        text = st.text_area(
+            "삐뚤이를 가르치면서 새롭게 알게 된 점이나, 나도 비슷하게 실수한 적이 있었는지 써 보세요.",
+            value=s.reflection)
+        if st.form_submit_button("✍️ 되돌아보기 저장하기"):
+            s.reflection = (text or "").strip()
+            st.success("저장했어요! 이제 보고서를 내려받을 수 있어요.")
+
+    st.markdown("### 📥 지도 보고서")
+    report = build_report()
+    kwargs = dict(label="📥 지도 보고서 내려받기", data=report.encode("utf-8"),
+                  file_name="bbittul_report.txt", mime="text/plain", key="report_dl")
+    try:
+        # 누를 때 화면을 다시 그리지 않게 해서 '파일 없음' 오류를 막는다(Streamlit 새 버전)
+        st.download_button(on_click="ignore", **kwargs)
+    except Exception:
+        st.download_button(**kwargs)
+    with st.expander("보고서 내용 보기 (오른쪽 위 복사 버튼으로 복사할 수 있어요)"):
+        st.code(report, language=None)
     st.info("💡 **알고 있나요?** 실수에는 규칙이 있는 경우가 많아요. 수학 교육 연구자들은 학생들의 계산 실수를 "
             "'버그(bug)'라고 부르며 어떤 규칙으로 틀리는지 연구했어요. 오늘 여러분이 한 일이 바로 그 연구예요!")
     c1, c2 = st.columns(2)
