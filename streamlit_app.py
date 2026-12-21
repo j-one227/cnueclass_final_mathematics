@@ -1011,6 +1011,62 @@ def sidebar():
                     st.rerun()
 
 
+
+# ---------- 입력 도우미 ----------
+
+def input_guide(course_id):
+    """입력 방법 안내 상자"""
+    if course_id == "frac":
+        st.info(
+            "✏️ **분수는 이렇게 입력해요**\n\n"
+            "| 이렇게 생긴 수 | 키보드로 입력 | 입력 방법 |\n"
+            "|:---:|:---:|---|\n"
+            r"| $\dfrac{5}{7}$ | `5/7` | 분자 → `/` → 분모 순서로 써요 |" "\n"
+            r"| $2\dfrac{1}{5}$ | `2 1/5` | 자연수 → **한 칸 띄우기** → 분자 → `/` → 분모 |" "\n"
+            "| $3$ | `3` | 자연수는 그냥 숫자만 써요 |\n\n"
+            "💡 `/`(빗금)는 키보드 오른쪽 아래, 물음표(?)가 있는 키를 누르면 나와요. "
+            "휴대폰·태블릿은 숫자 자판에서 찾아보세요."
+        )
+    elif course_id == "dec":
+        st.info("✏️ **소수는 이렇게 입력해요:** 0.55 → `0.55`  \n"
+                "💡 소수점은 키보드의 `.`(마침표) 키예요. 0.55를 `.55`처럼 써도 괜찮아요.")
+    else:
+        st.info("✏️ 답을 숫자로만 입력해요. 예: `336`")
+
+
+def preview_tex(text):
+    """입력한 글자를 수식 모양으로 바꿔 보여 준다. 알아볼 수 없으면 None."""
+    import re
+    s = " ".join(str(text or "").strip().split())
+    if not s:
+        return None
+    m = re.fullmatch(r"(\d+) (\d+)\s*/\s*(\d+)", s)
+    if m:
+        w, n, d = m.groups()
+        return rf"{w}\dfrac{{{n}}}{{{d}}}" if int(d) else None
+    m = re.fullmatch(r"(\d+)\s*/\s*(\d+)", s)
+    if m:
+        n, d = m.groups()
+        return rf"\dfrac{{{n}}}{{{d}}}" if int(d) else None
+    if re.fullmatch(r"\d*\.?\d+", s):
+        return s
+    return None
+
+
+def show_preview(text, course_id):
+    """입력 칸 아래에 '내가 입력한 답'을 수식으로 보여 준다."""
+    if not text or not str(text).strip():
+        return
+    tex = preview_tex(text)
+    if tex is None:
+        if course_id == "frac":
+            st.caption("⚠️ 입력 모양을 확인해 주세요. 예: `5/7`, `2 1/5`")
+        else:
+            st.caption("⚠️ 숫자로 입력해 주세요.")
+    elif course_id == "frac" or "/" in str(text):
+        st.markdown(f"👀 내가 입력한 수: ${tex}$")
+
+
 # ---------- 시작 화면 ----------
 
 def page_start():
@@ -1210,12 +1266,15 @@ def step_predict(bug_id, bug, data):
     st.markdown("#### 🔮 삐뚤이라면 답을 뭐라고 쓸까요?")
     st.markdown(f"## ${bug['problem_tex'](p, None)} = \\;?$")
     st.caption("바른 답이 아니라, **삐뚤이의 잘못된 규칙대로** 계산한 답을 써야 해요!")
-    ans = st.text_input("삐뚤이의 답", key=f"pred_{bug_id}",
+    input_guide(s.course)
+    ans = st.text_input("삐뚤이의 답 (입력하고 Enter)", key=f"pred_{bug_id}",
                         placeholder=COURSES[s.course]["placeholder"])
+    show_preview(ans, s.course)
     if st.button("예측 확인하기", type="primary", key=f"pred_check_{bug_id}"):
         v = parse_answer(ans)
         if v is None:
-            st.warning("답을 알맞은 형태로 입력해 주세요. " + COURSES[s.course]["placeholder"])
+            st.warning("답을 알맞은 모양으로 입력해 주세요. 위의 '입력 방법' 표를 확인해 보세요! "
+                       + COURSES[s.course]["placeholder"])
         elif v == bug["robot"](p):
             flash("success", "정확해요! 삐뚤이의 생각을 완전히 꿰뚫어 봤어요. 🔮 "
                              f"(참고로 바른 답은 ${bug['correct_tex'](p)}$ 예요.)")
@@ -1333,14 +1392,18 @@ def challenge_box(bug_id, bug):
         )
         op = "+" if bug_id in ("D1", "F1") else "-"
         h1, h2 = CHALLENGE_HINT[bug_id]
+        if s.course == "frac":
+            input_guide(s.course)
         c1, c2, c3 = st.columns([5, 1, 5])
         with c1:
             t1 = st.text_input("첫째 수", key=f"ch1_{bug_id}", placeholder=h1)
+            show_preview(t1, s.course)
         with c2:
             st.markdown(f"<div style='font-size:1.6rem; text-align:center; padding-top:26px;'>{op}</div>",
                         unsafe_allow_html=True)
         with c3:
             t2 = st.text_input("둘째 수", key=f"ch2_{bug_id}", placeholder=h2)
+            show_preview(t2, s.course)
         if st.button("옛날 삐뚤이에게 풀게 하기", key=f"ch_go_{bug_id}"):
             p, err = challenge_problem(bug_id, t1, t2)
             if err:
@@ -1372,6 +1435,7 @@ def page_exam():
     show_flash()
     robot_say("드디어 시험이에요! 떨려요... 😬 선생님도 같이 풀어서 제 답이 맞는지 확인해 주세요!")
     st.markdown("#### 선생님이 먼저 바른 답을 구해 주세요.")
+    input_guide(s.course)
     answers = []
     for i, (b, p) in enumerate(s.exam):
         bug = BUGS[b]
@@ -1382,6 +1446,7 @@ def page_exam():
         with c2:
             a = st.text_input(f"{i + 1}번 답", key=f"exam_{i}", placeholder=course["placeholder"],
                               label_visibility="collapsed")
+            show_preview(a, s.course)
             answers.append(a)
     if st.button("삐뚤이 답과 맞춰 보기", type="primary", key="exam_check"):
         vals = [parse_answer(a) for a in answers]
