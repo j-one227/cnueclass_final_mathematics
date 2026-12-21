@@ -53,8 +53,8 @@ def frac_tex(whole, num, den):
     if num == 0:
         return f"{whole}"
     if whole == 0:
-        return rf"\frac{{{num}}}{{{den}}}"
-    return rf"{whole}\frac{{{num}}}{{{den}}}"
+        return rf"\dfrac{{{num}}}{{{den}}}"
+    return rf"{whole}\dfrac{{{num}}}{{{den}}}"
 
 
 def value_frac_tex(v, den):
@@ -198,7 +198,7 @@ def f1_correct(p):
 
 def f1_tex(p, ans_tex=None):
     n1, n2, d = p
-    t = rf"\frac{{{n1}}}{{{d}}} + \frac{{{n2}}}{{{d}}}"
+    t = rf"\dfrac{{{n1}}}{{{d}}} + \dfrac{{{n2}}}{{{d}}}"
     return t + (f" = {ans_tex}" if ans_tex is not None else "")
 
 
@@ -809,6 +809,13 @@ def page_course():
 
 # ---------- 오류 고치기 단계 ----------
 
+def badge(i):
+    """문항 번호 배지"""
+    return ("<span style='display:inline-block; background:#e8eefc; color:#1e3a8a; "
+            "border-radius:8px; padding:2px 10px; font-weight:700; font-size:0.9rem; "
+            f"margin-right:16px; vertical-align:middle;'>{i}번</span>")
+
+
 def problem_line(bug, p, ans_tex):
     return f"${bug['problem_tex'](p, ans_tex)}$"
 
@@ -866,11 +873,12 @@ def step_observe(bug_id, bug, data):
         with st.container(border=True):
             c1, c2 = st.columns([3, 2])
             with c1:
-                st.markdown(f"**{i + 1}번**  " + problem_line(bug, p, bug["robot_tex"](p)))
+                st.markdown(badge(i + 1) + problem_line(bug, p, bug["robot_tex"](p)),
+                            unsafe_allow_html=True)
                 show_vertical(bug, p, robot=True, key=f"obs{i}")
             with c2:
-                m = st.radio("채점", ["⭕ 맞음", "❌ 틀림"], index=None, horizontal=True,
-                             key=f"obs_{bug_id}_{i}", label_visibility="collapsed")
+                m = st.segmented_control("채점", ["⭕ 맞음", "❌ 틀림"],
+                                         key=f"obs_{bug_id}_{i}", label_visibility="collapsed")
                 marks.append(m)
     if st.button("채점 결과 확인하기", type="primary", key=f"obs_check_{bug_id}"):
         if any(m is None for m in marks):
@@ -904,7 +912,8 @@ def step_rule(bug_id, bug, data):
     for i, p in enumerate(data["obs"]):
         ok = bug["robot"](p) == bug["correct"](p)
         mark = "⭕" if ok else "❌"
-        st.markdown(f"{mark} **{i + 1}번**  " + problem_line(bug, p, bug["robot_tex"](p)))
+        st.markdown(f"{mark} " + badge(i + 1) + problem_line(bug, p, bug["robot_tex"](p)),
+                    unsafe_allow_html=True)
         show_vertical(bug, p, robot=True, key=f"rule{i}")
     if bug.get("match_question") and any(bug["robot"](p) == bug["correct"](p) for p in data["obs"]):
         st.info("💡 생각해 보기: " + bug["match_question"])
@@ -1053,7 +1062,8 @@ def page_exam():
         bug = BUGS[b]
         c1, c2 = st.columns([2, 2])
         with c1:
-            st.markdown(f"**{i + 1}번**  ${bug['problem_tex'](p, None)} = \\;?$")
+            st.markdown(badge(i + 1) + f"${bug['problem_tex'](p, None)} = \\;?$",
+                        unsafe_allow_html=True)
         with c2:
             a = st.text_input(f"{i + 1}번 답", key=f"exam_{i}", placeholder=course["placeholder"],
                               label_visibility="collapsed")
