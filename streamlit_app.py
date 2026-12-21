@@ -379,6 +379,262 @@ def d2_vertical(p, ans, robot=True):
     return vertical_block(a, b, "-", ans_s, "point")
 
 
+# =====================================================================
+# 2-1. 원리가 보이는 그림: 자릿값 표와 분수 막대
+# =====================================================================
+
+PLACE_NAMES = {2: ("백의 자리", "100"), 1: ("십의 자리", "10"), 0: ("일의 자리", "1"),
+               -1: ("소수 첫째 자리", "0.1"), -2: ("소수 둘째 자리", "0.01")}
+
+
+def pv_table(exps, rows, hl=(), title=""):
+    """자릿값 표 HTML. rows = [(이름, {자리: 숫자}, 줄종류)], 줄종류: 'num' / 'res' / 'bad'"""
+    head = "".join(
+        f"<th style='padding:6px 10px; border:1px solid #cbd5e1; "
+        f"background:{'#fde2e2' if e in hl else '#f1f5f9'}; font-size:0.8rem;'>"
+        f"{PLACE_NAMES[e][0]}<br><span style='color:#64748b'>({PLACE_NAMES[e][1]})</span></th>"
+        for e in exps)
+    body = ""
+    for label, cells, kind in rows:
+        color = {"num": "#111827", "res": "#1d4ed8", "bad": "#dc2626"}[kind]
+        top = "border-top:3px double #475569;" if kind in ("res", "bad") else ""
+        tds = ""
+        for e in exps:
+            bg = "#fff5f5" if e in hl else "#ffffff"
+            tds += (f"<td style='padding:6px 10px; border:1px solid #cbd5e1; {top} background:{bg}; "
+                    f"text-align:center; font-size:1.3rem; font-weight:700; color:{color};'>"
+                    f"{cells.get(e, '')}</td>")
+        body += (f"<tr><td style='padding:6px 10px; border:1px solid #cbd5e1; {top} "
+                 f"font-size:0.85rem; color:#334155; white-space:nowrap;'>{label}</td>{tds}</tr>")
+    cap = f"<div style='font-weight:700; margin-bottom:6px;'>{title}</div>" if title else ""
+    return (f"<div style='margin:8px 0 14px 0;'>{cap}<table style='border-collapse:collapse;'>"
+            f"<tr><th style='border:1px solid #cbd5e1; background:#f1f5f9;'></th>{head}</tr>"
+            f"{body}</table></div>")
+
+
+def place_digits(num_str, written_dp=None):
+    """수(문자열)를 자리별 숫자로. 소수점 아래는 쓴 자리까지만."""
+    d = Decimal(num_str)
+    dp = _dp(num_str) if written_dp is None else written_dp
+    out = {}
+    int_part = int(d)
+    s = str(int_part)
+    for k, ch in enumerate(reversed(s)):
+        out[k] = ch
+    if dp > 0:
+        frac = format(d, "f").split(".")[1] if "." in format(d, "f") else ""
+        frac = (frac + "0" * dp)[:dp]
+        for k, ch in enumerate(frac):
+            out[-(k + 1)] = ch
+    return out
+
+
+def robot_place_digits(num_str, last_exp):
+    """삐뚤이 방식: 소수점을 무시하고 끝자리를 last_exp 자리에 맞춘다."""
+    s = str(int(num_str.replace(".", "")))
+    return {last_exp + k: ch for k, ch in enumerate(reversed(s))}
+
+
+def exps_for(cells_list, low):
+    high = max([0] + [max(c.keys()) for c in cells_list if c])
+    return list(range(high, low - 1, -1))
+
+
+def visual_d1(p, robot):
+    a, b = p
+    dp = max(_dp(a), _dp(b))
+    if robot:
+        ra, rb = robot_place_digits(a, -dp), robot_place_digits(b, -dp)
+        res = place_digits(dec_str(d1_robot_dec(p)), dp)
+        exps = exps_for([ra, rb, res], -dp)
+        return pv_table(exps, [(a, ra, "num"), (b, rb, "num"), ("삐뚤이의 답", res, "bad")],
+                        title="🤖 삐뚤이의 자릿값 표 (끝자리를 맞춤)")
+    ca, cb = place_digits(a), place_digits(b)
+    res = place_digits(dec_str(d1_correct_dec(p)), dp)
+    exps = exps_for([ca, cb, res], -dp)
+    return pv_table(exps, [(a, ca, "num"), (b, cb, "num"), ("바른 답", res, "res")],
+                    title="✅ 바른 자릿값 표 (소수점을 맞춤)")
+
+
+def _borrow_cols(top, bottom, exps):
+    return {e for e in exps if int(top.get(e, "0") or 0) < int(bottom.get(e, "0") or 0)}
+
+
+def visual_d2(p, robot):
+    a, b = p
+    ca, cb = place_digits(a), place_digits(b)
+    if robot:
+        res = place_digits(format(d2_robot_dec(p).quantize(Decimal("0.01")), "f"), 2)
+    else:
+        res = place_digits(format(d2_correct_dec(p).quantize(Decimal("0.01")), "f"), 2)
+    exps = exps_for([ca, cb, res], -2)
+    hl = _borrow_cols(ca, cb, exps)
+    if robot:
+        return pv_table(exps, [(a, ca, "num"), (b, cb, "num"), ("삐뚤이의 답", res, "bad")], hl,
+                        title="🤖 삐뚤이의 자릿값 표 (빨간 칸: 위의 숫자가 더 작아요)")
+    return pv_table(exps, [(a, ca, "num"), (b, cb, "num"), ("바른 답", res, "res")], hl,
+                    title="✅ 바른 계산 (빨간 칸에서 받아내림: 0.1 1개 = 0.01 10개)")
+
+
+def visual_s(robot_fn):
+    def f(p, robot):
+        a, b = p
+        ca, cb = place_digits(str(a)), place_digits(str(b))
+        val = robot_fn(p) if robot else s_correct(p)
+        res = place_digits(str(val))
+        exps = [2, 1, 0]
+        hl = _borrow_cols(ca, cb, exps)
+        if robot:
+            return pv_table(exps, [(str(a), ca, "num"), (str(b), cb, "num"), ("삐뚤이의 답", res, "bad")],
+                            hl, title="🤖 삐뚤이의 자릿값 표 (빨간 칸: 위의 숫자가 더 작아요)")
+        return pv_table(exps, [(str(a), ca, "num"), (str(b), cb, "num"), ("바른 답", res, "res")],
+                        hl, title="✅ 바른 계산 (빨간 칸에서 받아내림: 윗자리 1 = 10)")
+    return f
+
+
+def bar_html(colored, den, color="#60a5fa", width=280, crossed=0):
+    """분수 막대: 전체 길이는 같고 칸 수(den)만 달라진다."""
+    w = width / den
+    cells = ""
+    for i in range(den):
+        if i < colored - crossed:
+            bg, mark = color, ""
+        elif i < colored:
+            bg, mark = "#e5e7eb", "✕"
+        else:
+            bg, mark = "#ffffff", ""
+        cells += (f"<div style='width:{w}px; height:26px; background:{bg}; border:1px solid #475569; "
+                  f"box-sizing:border-box; font-size:12px; color:#dc2626; text-align:center; "
+                  f"line-height:24px;'>{mark}</div>")
+    return f"<div style='display:flex; margin:2px 0;'>{cells}</div>"
+
+
+def bar_row(label, bars_html):
+    return (f"<div style='display:flex; align-items:center; gap:12px; margin:4px 0;'>"
+            f"<div style='width:150px; font-weight:700;'>{label}</div><div>{bars_html}</div></div>")
+
+
+def visual_f1(p, robot):
+    n1, n2, d = p
+    html = "<div style='margin:8px 0 14px 0;'>"
+    if robot:
+        html += "<div style='font-weight:700; margin-bottom:6px;'>🤖 삐뚤이의 분수 막대</div>"
+        html += bar_row(f"{n1}/{d}", bar_html(n1, d))
+        html += bar_row(f"{n2}/{d}", bar_html(n2, d))
+        html += bar_row(f"삐뚤이: {n1 + n2}/{2 * d}", bar_html(n1 + n2, 2 * d, "#f87171"))
+        html += ("<div style='color:#475569; margin-top:6px;'>막대 길이는 같은데, 분모를 더하니 "
+                 f"한 조각이 1/{d}에서 1/{2 * d}로 작아졌어요!</div>")
+    else:
+        html += "<div style='font-weight:700; margin-bottom:6px;'>✅ 바른 분수 막대</div>"
+        html += bar_row(f"{n1}/{d}", bar_html(n1, d))
+        html += bar_row(f"{n2}/{d}", bar_html(n2, d))
+        html += bar_row(f"바른 답: {n1 + n2}/{d}", bar_html(n1 + n2, d, "#34d399"))
+        html += (f"<div style='color:#475569; margin-top:6px;'>1/{d} 조각 {n1}개와 {n2}개를 합치면 "
+                 f"1/{d} 조각 {n1 + n2}개! 조각의 크기(분모)는 그대로예요.</div>")
+    return html + "</div>"
+
+
+def visual_f2(p, robot):
+    w1, n1, w2, n2, d = p
+    html = "<div style='margin:8px 0 14px 0;'>"
+    if robot:
+        html += "<div style='font-weight:700; margin-bottom:6px;'>🤖 삐뚤이의 생각</div>"
+        html += bar_row(f"{w1} {n1}/{d}의 분수 부분", bar_html(n1, d))
+        html += bar_row(f"빼야 할 {n2}/{d}", bar_html(n2, d, "#f87171"))
+        html += (f"<div style='color:#475569; margin-top:6px;'>1/{d} 조각이 {n1}개뿐인데 {n2}개를 빼야 해요. "
+                 f"삐뚤이는 거꾸로 {n2} - {n1} = {n2 - n1}개라고 했어요. 정말 그래도 될까요?</div>")
+    else:
+        total = n1 + d
+        html += "<div style='font-weight:700; margin-bottom:6px;'>✅ 바른 방법: 자연수 1을 조각으로 바꾸기</div>"
+        html += bar_row(f"자연수 1 → {d}/{d}", bar_html(d, d, "#fbbf24"))
+        html += bar_row(f"원래 {n1}/{d}", bar_html(n1, d))
+        html += bar_row(f"{total}개 중 {n2}개 빼기", bar_html(total, total, "#34d399", width=280 * total / d,
+                                                     crossed=n2))
+        html += (f"<div style='color:#475569; margin-top:6px;'>{w1} {n1}/{d} = {w1 - 1} {total}/{d}로 바꾸면 "
+                 f"1/{d} 조각이 {total}개! {n2}개를 빼면 {total - n2}개가 남아요.</div>")
+    return html + "</div>"
+
+
+VISUALS = {
+    "S1": (visual_s(s1_robot), "빨간 칸을 보세요. 위의 숫자가 더 작은데, 삐뚤이는 어떻게 계산했나요?"),
+    "S2": (visual_s(s2_robot), "빨간 칸에서 받아내림을 했다면, 10을 빌려준 왼쪽 칸의 숫자는 어떻게 되어야 할까요?"),
+    "F1": (visual_f1, "분모를 더하면 막대 한 조각의 크기는 어떻게 되나요?"),
+    "F2": (visual_f2, "1/조각이 부족할 때, 자연수 1을 조각으로 바꾸면 어떨까요?"),
+    "D1": (visual_d1, "0.3의 3은 0.1이 3개라는 뜻이에요. 삐뚤이는 3을 어느 칸에 넣었나요?"),
+    "D2": (visual_d2, "빨간 칸을 보세요. 위의 숫자가 더 작은데, 삐뚤이는 어떻게 계산했나요?"),
+}
+
+
+# =====================================================================
+# 2-2. 도전 미션: 직접 만든 문제로 옛날 삐뚤이 시험하기
+# =====================================================================
+
+def parse_mixed(text):
+    """'3 1/5', '2/7' → (자연수, 분자, 분모). 진분수 부분만 허용."""
+    s = " ".join(str(text).strip().split())
+    try:
+        if " " in s:
+            w, f = s.split(" ", 1)
+            n, d = f.replace(" ", "").split("/")
+            w, n, d = int(w), int(n), int(d)
+        else:
+            n, d = s.split("/")
+            w, n, d = 0, int(n), int(d)
+    except ValueError:
+        return None
+    if d < 2 or d > 20 or n < 1 or n >= d or w < 0 or w > 20:
+        return None
+    return (w, n, d)
+
+
+def challenge_problem(bug_id, t1, t2):
+    """학생이 입력한 두 수로 문제를 만든다. (문제, 오류메시지)"""
+    import re
+    if bug_id in ("S1", "S2"):
+        try:
+            a, b = int(t1), int(t2)
+        except ValueError:
+            return None, "세 자리 수를 입력해 주세요."
+        if not (100 <= a <= 999 and 100 <= b <= 999):
+            return None, "두 수 모두 세 자리 수(100~999)로 입력해 주세요."
+        if a <= b:
+            return None, "빼어지는 수(첫째 수)가 더 커야 해요."
+        return (a, b), None
+    if bug_id in ("D1", "D2"):
+        pat = r"^\d(\.\d{1,2})?$"
+        if not (re.match(pat, t1.strip()) and re.match(pat, t2.strip())):
+            return None, "10보다 작은 소수 두 자리 수까지 입력해 주세요. (예: 0.3, 1.25, 4)"
+        a, b = t1.strip(), t2.strip()
+        if bug_id == "D1":
+            return (a, b), None
+        if Decimal(a) <= Decimal(b):
+            return None, "빼어지는 수(첫째 수)가 더 커야 해요."
+        q = lambda x: format(Decimal(x).quantize(Decimal("0.01")), "f")
+        return (q(a), q(b)), None
+    m1, m2 = parse_mixed(t1), parse_mixed(t2)
+    if m1 is None or m2 is None:
+        return None, "분수를 '2/7'이나 '3 1/5'처럼 입력해 주세요. (분자는 분모보다 작게)"
+    if m1[2] != m2[2]:
+        return None, "두 분수의 분모를 같게 해 주세요."
+    if bug_id == "F1":
+        if m1[0] or m2[0]:
+            return None, "이 미션은 진분수(예: 2/7)로 만들어 주세요."
+        return (m1[1], m2[1], m1[2]), None
+    if m1[0] < 1 or m2[0] < 1:
+        return None, "이 미션은 대분수(예: 3 1/5)로 만들어 주세요."
+    p = (m1[0], m1[1], m2[0], m2[1], m1[2])
+    if f2_correct(p) <= 0:
+        return None, "빼어지는 수(첫째 수)가 더 커야 해요."
+    return p, None
+
+
+CHALLENGE_HINT = {
+    "S1": ("예: 523", "예: 187"), "S2": ("예: 523", "예: 187"),
+    "D1": ("예: 0.3", "예: 0.25"), "D2": ("예: 0.52", "예: 0.37"),
+    "F1": ("예: 2/7", "예: 3/7"), "F2": ("예: 3 1/5", "예: 1 3/5"),
+}
+
+
 # ---------- 오류 사전 ----------
 
 BUGS = {
@@ -626,6 +882,7 @@ def init_state():
         "wrong": {},
         "hints": 0,
         "explain": {},
+        "challenge": {},
         "predict_tries": 0,
         "reflection": "",
         "balloons_done": False,
@@ -648,6 +905,7 @@ def go_course_select():
     st.session_state.bug_data = {}
     st.session_state.exam = None
     st.session_state.balloons_done = False
+    st.session_state.challenge = {}
     st.session_state.seed = random.randint(1, 10 ** 6)
 
 
@@ -979,9 +1237,24 @@ def step_predict(bug_id, bug, data):
             st.rerun()
 
 
+def bug_example(bug, data):
+    """삐뚤이가 틀린 문제 하나"""
+    for p in data["obs"]:
+        if bug["robot"](p) != bug["correct"](p):
+            return p
+    return data["obs"][0]
+
+
 def step_teach(bug_id, bug, data):
     s = st.session_state
     robot_say("제 규칙이 틀렸다는 건 알겠어요. 그럼 **어떻게** 해야 하나요? 그리고 **왜** 그렇게 해야 하나요? 🤔")
+    ex = bug_example(bug, data)
+    vis, question = VISUALS[bug_id]
+    with st.container(border=True):
+        st.markdown("#### 🔬 원리 돋보기: 삐뚤이 머릿속 들여다보기")
+        st.markdown(problem_line(bug, ex, bug["robot_tex"](ex)))
+        st.markdown(vis(ex, True), unsafe_allow_html=True)
+        st.info("💭 " + question)
     st.markdown("#### 🧑‍🏫 삐뚤이에게 줄 가르침 카드를 고르세요.")
     options = [bug["cards"][i][0] for i in data["card_order"]]
     pick = st.radio("가르침 카드", options, index=None, key=f"card_{bug_id}",
@@ -1021,17 +1294,19 @@ def step_upgrade(bug_id, bug, data):
         if changed:
             line += f"  &nbsp;&nbsp; <span style='color:gray'>(전에는 ${before}$ 이라고 썼어요)</span>"
         st.markdown(line, unsafe_allow_html=True)
-        if bug["vertical"] is not None and i == 0:
-            c1, c2 = st.columns(2)
-            with c1:
-                st.caption("업그레이드 전 (삐뚤이 방식)")
-                st.code(bug["vertical"](p, True), language=None)
-            with c2:
-                st.caption("업그레이드 후 (바른 방식)")
-                st.code(bug["vertical"](p, False), language=None)
     st.success("⚡ 삐뚤이 업그레이드 완료!")
     if s.explain.get(bug_id):
         teacher_say(f"**{s.name} 선생님의 설명:** {s.explain[bug_id]}")
+
+    ex = bug_example(bug, data)
+    vis, _ = VISUALS[bug_id]
+    with st.container(border=True):
+        st.markdown("#### 🔬 원리 돋보기: 업그레이드 전과 후")
+        st.markdown(problem_line(bug, ex, bug["correct_tex"](ex)))
+        st.markdown(vis(ex, True), unsafe_allow_html=True)
+        st.markdown(vis(ex, False), unsafe_allow_html=True)
+
+    challenge_box(bug_id, bug)
 
     bugs = COURSES[s.course]["bugs"]
     if s.bug_idx + 1 < len(bugs):
@@ -1044,6 +1319,46 @@ def step_upgrade(bug_id, bug, data):
         if st.button("📝 로봇 수학 자격시험 보러 가기", type="primary", key=f"to_exam_{bug_id}"):
             s.stage = "exam"
             st.rerun()
+
+
+def challenge_box(bug_id, bug):
+    """도전 미션: 직접 문제를 만들어 옛날 삐뚤이 시험하기"""
+    s = st.session_state
+    done = s.challenge.setdefault(bug_id, [])
+    with st.expander("🏆 도전 미션: 옛날 삐뚤이 시험하기 (빨리 끝낸 사람!)", expanded=False):
+        st.markdown(
+            "삐뚤이의 **옛날 규칙**이 들어 있는 시뮬레이터예요. 직접 문제를 만들어서 시험해 보세요.\n\n"
+            f"- 🎯 미션 1: 옛날 삐뚤이가 **틀리는** 문제 만들기 {'✅' if 'wrong' in done else ''}\n"
+            f"- 🍀 미션 2: 옛날 삐뚤이가 **우연히 맞히는** 문제 만들기 {'✅' if 'lucky' in done else ''}"
+        )
+        op = "+" if bug_id in ("D1", "F1") else "-"
+        h1, h2 = CHALLENGE_HINT[bug_id]
+        c1, c2, c3 = st.columns([5, 1, 5])
+        with c1:
+            t1 = st.text_input("첫째 수", key=f"ch1_{bug_id}", placeholder=h1)
+        with c2:
+            st.markdown(f"<div style='font-size:1.6rem; text-align:center; padding-top:26px;'>{op}</div>",
+                        unsafe_allow_html=True)
+        with c3:
+            t2 = st.text_input("둘째 수", key=f"ch2_{bug_id}", placeholder=h2)
+        if st.button("옛날 삐뚤이에게 풀게 하기", key=f"ch_go_{bug_id}"):
+            p, err = challenge_problem(bug_id, t1, t2)
+            if err:
+                st.warning(err)
+            else:
+                r, c = bug["robot"](p), bug["correct"](p)
+                st.markdown(f"🤖 옛날 삐뚤이: ${bug['problem_tex'](p, bug['robot_tex'](p))}$")
+                st.markdown(f"✅ 바른 답: ${bug['problem_tex'](p, bug['correct_tex'](p))}$")
+                if r != c:
+                    if "wrong" not in done:
+                        done.append("wrong")
+                    st.success("🎯 옛날 삐뚤이가 틀렸어요! 미션 1 성공! 어떤 조건일 때 틀리는지 말해 볼까요?")
+                else:
+                    if "lucky" not in done:
+                        done.append("lucky")
+                    st.success("🍀 옛날 삐뚤이가 우연히 맞혔어요! 미션 2 성공! 왜 이번에는 맞았을까요?")
+        if bug_id == "F1":
+            st.caption("💡 생각해 보기: 이 오류에서 미션 2가 가능할까요? 불가능하다면 그 이유는 무엇일까요?")
 
 
 # ---------- 자격시험 ----------
@@ -1105,6 +1420,9 @@ def build_report():
         lines.append(f"  - 다시 생각한 횟수: 채점 {tries.get('observe', 0)} / 규칙 {tries.get('rule', 0)} / "
                      f"예측 {tries.get('predict', 0)} / 가르치기 {tries.get('teach', 0)}")
         lines.append(f"  - 내가 삐뚤이에게 한 설명: {s.explain.get(b, '(없음)')}")
+        ch = s.challenge.get(b, [])
+        lines.append(f"  - 도전 미션: 틀리는 문제 만들기 {'성공' if 'wrong' in ch else '-'} / "
+                     f"우연히 맞히는 문제 만들기 {'성공' if 'lucky' in ch else '-'}")
         lines.append("")
     lines.append(f"자격시험 다시 풀기: {s.wrong.get('exam', 0)}번")
     lines.append(f"힌트 사용: {s.hints}번")
